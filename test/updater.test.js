@@ -53,7 +53,7 @@ test('an unknown layout or missing price is a problem, not a deal', () => {
 });
 
 const names = JSON.parse(readFileSync(new URL('../data/names.json', import.meta.url), 'utf8'));
-const infer = (title) => inferRule(title, names)?.[0] ?? null;
+const infer = (title) => inferRule(title, names)?.applies_to[0] ?? null;
 test('a clear group title gives a brand and category rule', () => {
   for (const title of ['SAVE 20% Off All QUINN Ratchets and Sockets', '40% Off All QUINN Sockets and Ratchets', 'SAVE 40% Off All QUINN Socket Sets and Ratchets']) {
     const rule = infer(title);
@@ -65,6 +65,21 @@ test('a clear group title gives a brand and category rule', () => {
   assert.deepEqual(infer('SAVE 25% Off All PITTSBURGH PRO Torque Wrenches').brands, ['PITTSBURGH PRO']);
   assert.ok(infer('SAVE 25% Off All PITTSBURGH Aluminum or Steel Pipe Wrenches').categories.every((c) => c.includes('/pipe-wrenches')));
   assert.ok(infer('SAVE 25% Off All Ratcheting Tie-Downs').categories.every((c) => c.endsWith('/ratcheting-tie-downs')));
+});
+test('a socket rule leaves out mixed sets, even ones also listed under socket sets', () => {
+  const inList = (list, product) => list.some((s) => (!s.brands || s.brands.includes(product.brand))
+    && (!s.skus || s.skus.some((sku) => product.skus.includes(sku)))
+    && (!s.categories || s.categories.some((c) => product.categories.some((p) => p === c || p.startsWith(`${c}/`)))));
+  const applies = (rule, product) => inList(rule.applies_to, product) && !inList(rule.excludes, product);
+  const sets = 'hand-tools/sockets-ratchets/socket-ratchet-sets';
+  const kits = 'hand-tools/tool-sets/tool-kits';
+  for (const title of ['40% Off All QUINN Sockets and Ratchets', '40% Off All QUINN Sockets', '40% Off All QUINN Ratchets']) {
+    const rule = inferRule(title, names);
+    assert.equal(applies(rule, { brand: 'QUINN', skus: ['64536'], categories: [sets] }), true, title);
+    assert.equal(applies(rule, { brand: 'QUINN', skus: ['99999'], categories: [sets, kits] }), false, title);
+    assert.equal(applies(rule, { brand: 'QUINN', skus: ['73112'], categories: [sets] }), false, title);
+  }
+  assert.deepEqual(inferRule('25% Off All QUINN Torque Wrenches', names).excludes, []);
 });
 test('an unclear group title gives no rule', () => {
   for (const title of ['20% Off Any Single Item', '25% Off All QUINN Flare Nut Wrenches', '25% Off All Glow Worms', '25% Off All ICON Tools Excluding Wrenches',

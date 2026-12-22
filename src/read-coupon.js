@@ -72,6 +72,7 @@ export function readCoupon(html, url, today, groupDeals = [], names = { brands: 
   const named = itemNumbers(`${body} ${alt}`);
   let applies_to;
   let needs_review = [];
+  let excludes = [];
   let scope = 'listed';
   let items_page = null;
   let note = null;
@@ -82,13 +83,14 @@ export function readCoupon(html, url, today, groupDeals = [], names = { brands: 
     const group = groupDeals.find((g) => normalTitle(g.title) === normalTitle(title));
     items_page = itemsPage(article.replace(footer, ''));
     if (group) {
-      ({ applies_to, needs_review, scope } = group);
+      ({ applies_to, needs_review, scope, excludes = [] } = group);
       if (items_page && scope !== 'captured') note = `"${title}" now links to ${items_page}, which may list its items`;
       items_page = group.items_page ?? items_page;
     } else {
       const where = items_page ? ` It links to ${items_page}, which may list them.` : '';
-      applies_to = inferRule(title, names);
-      if (!applies_to) return { problem: `"${title}" names no item numbers, so its products must be chosen by hand.${where}` };
+      const rule = inferRule(title, names);
+      if (!rule) return { problem: `"${title}" names no item numbers, so its products must be chosen by hand.${where}` };
+      ({ applies_to, excludes } = rule);
       scope = 'inferred';
       note = `"${title}" names no item numbers, so its rule is a guess: ${JSON.stringify(applies_to)}.${where}`;
       needs_review = [note];
@@ -119,7 +121,7 @@ export function readCoupon(html, url, today, groupDeals = [], names = { brands: 
       code: usesCode ? code : null,
       channel,
       applies_to,
-      excludes: [],
+      excludes,
       limits: {
         min_item_price: null, max_item_price: null, min_subtotal: null,
         text: terms ?? (usesCode ? 'See coupon for limits.' : null),
