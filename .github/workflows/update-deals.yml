@@ -7,7 +7,7 @@ on:
   # Also after a person changes the updater or settles a group deal.
   push:
     branches: [main]
-    paths: ['src/**', 'data/group-deals.json', '.github/workflows/**']
+    paths: ['src/**', 'data/group-deals.json', 'data/regular-prices.json', '.github/workflows/**']
 permissions:
   contents: write
 concurrency: update-deals

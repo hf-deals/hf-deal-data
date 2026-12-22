@@ -13,3 +13,22 @@ export function regularPrice(dealPrice, badge) {
   }
   return fits.length === 1 ? fits[0] / 100 : null;
 }
+
+// Adds the prices to the deals and notes in "seen" what is settled. Returns the
+// pages whose price stays unclear. Pictures without an entry wait for next time.
+export function addPrices(deals, seen, badges) {
+  const unclear = [];
+  for (const deal of deals) {
+    const page = seen[deal.source_url];
+    if (!(deal.id in badges) || !page || deal.discount.kind !== 'fixed_price') continue;
+    delete page.picture;
+    const price = regularPrice(deal.discount.value, badges[deal.id]);
+    if (price !== null) {
+      deal.regular_price = price;
+      continue;
+    }
+    page.price_unclear = true;
+    unclear.push(deal.source_url);
+  }
+  return unclear;
+}

@@ -39,7 +39,7 @@ function writeJson(name, value) {
 
 const { file: deals, seen, pictures, report } = await refresh({
   get, old: readJson('deals.json'), seen: readJson('seen.json'), groupDeals: readJson('group-deals.json'),
-  names: readJson('names.json'), now: new Date(),
+  names: readJson('names.json'), handPrices: readJson('regular-prices.json'), now: new Date(),
 });
 writeJson('deals.json', deals);
 writeJson('seen.json', seen);
@@ -47,13 +47,17 @@ writeJson('seen.json', seen);
 const folder = process.argv[2];
 if (folder) {
   mkdirSync(folder, { recursive: true });
+  let saved = 0;
   for (const { id, url } of pictures) {
-    // Deals matter more than normal prices, so a missing picture is only skipped.
+    // Deals matter more than normal prices, so a missing picture waits for the next run.
     let stop = report.refused;
     const { status, body } = stop ? {} : await get(url, true).catch((error) => { stop = error.stop; return {}; });
     if (stop) break; // refused, so ask for nothing more
-    if (status === 200 && /^[\w-]+$/.test(id)) writeFileSync(`${folder}/${id}.png`, body);
+    if (status !== 200 || !/^[\w-]+$/.test(id)) continue;
+    writeFileSync(`${folder}/${id}.png`, body);
+    saved += 1;
   }
+  console.log(`Coupon pictures: ${saved} of ${pictures.length} downloaded. The rest are tried again next time.`);
 }
 console.log(`${deals.deals.length} deals. Read ${report.pages} coupon pages.`);
 if (report.refused) console.log('The site refused a request, so this run stopped early. The next run continues.');

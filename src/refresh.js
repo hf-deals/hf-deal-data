@@ -42,7 +42,7 @@ function readList(xml) {
 const sameOffer = (a, b) => a.code === b.code && a.ends_on === b.ends_on
   && a.discount.kind === b.discount.kind && a.discount.value === b.discount.value;
 
-export async function refresh({ get, old, seen, groupDeals, names, now, maxPages = 300 }) {
+export async function refresh({ get, old, seen, groupDeals, names, handPrices = {}, now, maxPages = 300 }) {
   const today = now.toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
   checkRobots((await get(`${SITE}/robots.txt`)).body);
 
@@ -117,12 +117,11 @@ export async function refresh({ get, old, seen, groupDeals, names, now, maxPages
       }
       if (before.regular_price) deal.regular_price = before.regular_price;
     }
-    if (picture && deal.discount.kind === 'fixed_price' && !deal.regular_price) {
-      pictures.push({ id: deal.id, url: `${SITE}${picture}` });
-    }
     deals.push(deal);
     if (note) problems.push(`${url}: ${note}`);
-    nextSeen[url] = note ? { changed, note } : { changed };
+    nextSeen[url] = { changed, ...(note && { note }) };
+    // Stays until add-prices.js has read it, so a missed picture is tried again.
+    if (picture && deal.discount.kind === 'fixed_price' && !deal.regular_price) nextSeen[url].picture = picture;
   }
   // The site can serve an old copy of its list, so a current deal missing from
   // it is dropped only when its own page is gone too.
@@ -139,6 +138,18 @@ export async function refresh({ get, old, seen, groupDeals, names, now, maxPages
   }
   if (pages >= 8 && !refused && pages - read > pages / 2) {
     throw new Error(`${pages - read} of ${pages} coupon pages did not load`);
+  }
+
+  for (const deal of deals) {
+    const page = nextSeen[deal.source_url];
+    const byHand = handPrices[deal.id];
+    if (byHand && byHand.deal === deal.discount.value) deal.regular_price = byHand.regular;
+    if (!page || (!page.picture && !page.price_unclear)) continue;
+    if (deal.regular_price) {
+      delete page.picture;
+      delete page.price_unclear;
+    } else if (page.picture) pictures.push({ id: deal.id, url: `${SITE}${page.picture}` });
+    else problems.push(`${deal.source_url}: normal price unclear, settle it in data/regular-prices.json`);
   }
 
   const live = deals.filter((deal) => deal.ends_on === null || deal.ends_on >= today);

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { inferRule } from '../src/infer-rule.js';
 import { readCoupon } from '../src/read-coupon.js';
-import { regularPrice } from '../src/regular-price.js';
+import { addPrices, regularPrice } from '../src/regular-price.js';
 import { checkRobots, refresh, SITE } from '../src/refresh.js';
 
 const page = (id) => readFileSync(new URL(`pages/${id}.html`, import.meta.url), 'utf8');
@@ -163,7 +163,37 @@ test('asks for pictures of new deals only, and keeps prices already read', async
   assert.deepEqual(fresh.pictures, [{ id, url: `${SITE}/wp-content/uploads/2026/12/184888_dec26_26055543.png` }]);
   const again = await run(site([[id, '2']], pages), [oldDeal(id, { regular_price: 2.99 })], { [urlOf(id)]: { changed: '1' } });
   assert.deepEqual(again.pictures, []);
+  // Not read yet: asked for again without opening the page again.
+  const s = site([[id, '2']], pages);
+  const retry = await run(s, fresh.file.deals, fresh.seen);
+  assert.deepEqual(retry.pictures, fresh.pictures);
+  assert.deepEqual(s.coupons(), []);
   assert.equal(again.file.deals[0].regular_price, 2.99);
+});
+test('unclear prices are listed until settled by eye', async () => {
+  const id = '184888-67488';
+  const url = urlOf(id);
+  const { deal } = read(id);
+  const go = (handPrices) => refresh({
+    get: site([[id, '1']]).get, old: { deals: [structuredClone(deal)] }, seen: { [url]: { changed: '1', price_unclear: true } }, groupDeals, now, handPrices,
+  });
+  const open = await go({});
+  assert.deepEqual(open.pictures, []);
+  assert.match(open.report.problems[0], /normal price unclear/);
+  const settled = await go({ [id]: { deal: 1.99, regular: 2.99 } });
+  assert.equal(settled.file.deals[0].regular_price, 2.99);
+  assert.deepEqual(settled.seen, { [url]: { changed: '1' } });
+  assert.deepEqual(settled.report.problems, []);
+  const otherPrice = await go({ [id]: { deal: 1.49, regular: 2.99 } });
+  assert.equal(otherPrice.file.deals[0].regular_price, undefined);
+});
+test('reading a badge adds the price or marks it unclear', () => {
+  const [a, b, c] = ['a', 'b', 'c'].map((id) => oldDeal(id));
+  const seen = Object.fromEntries([a, b, c].map((d) => [d.source_url, { changed: '1', picture: '/x.png' }]));
+  const unclear = addPrices([a, b, c], seen, { a: '33%', b: null });
+  assert.equal(a.regular_price, 2.99);
+  assert.deepEqual(unclear, [b.source_url]);
+  assert.deepEqual(Object.values(seen), [{ changed: '1' }, { changed: '1', price_unclear: true }, { changed: '1', picture: '/x.png' }]);
 });
 test('a refusal partway keeps what was read and asks for nothing more', async () => {
   const s = site([['184888-67488', '1'], ['a', '2'], ['b', '2']], { [urlOf('184888-67488')]: page('184888-67488') });
