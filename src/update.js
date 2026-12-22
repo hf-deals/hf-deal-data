@@ -1,0 +1,49 @@
+// Refreshes data/deals.json. Usage: node src/update.js
+// If anything looks wrong it stops with an error and leaves the files alone.
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { refresh, SITE } from './refresh.js';
+
+const PAUSE_MS = 1500;
+const file = (name) => new URL(`../data/${name}`, import.meta.url);
+const readJson = (name) => JSON.parse(readFileSync(file(name), 'utf8'));
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+let first = true;
+async function get(url) {
+  if (!url.startsWith(`${SITE}/`)) throw new Error(`Refusing to read ${url}`);
+  for (let attempt = 1; ; attempt += 1) {
+    if (!first) await sleep(PAUSE_MS * attempt);
+    first = false;
+    try {
+      const response = await fetch(url, {
+        headers: { 'user-agent': 'deal-updater/0.1' },
+        redirect: 'manual',
+        signal: AbortSignal.timeout(30_000),
+      });
+      const body = await response.text();
+      // Being refused means stop, not try harder.
+      if ([401, 403, 429].includes(response.status)) throw Object.assign(new Error(`${url} refused the request (${response.status})`), { stop: true });
+      if (response.status < 500 || attempt === 2) return { status: response.status, body };
+    } catch (error) {
+      if (error.stop) throw error;
+      if (attempt === 2) return { status: 'no answer', body: '' };
+    }
+  }
+}
+
+function writeJson(name, value) {
+  writeFileSync(file(`${name}.new`), `${JSON.stringify(value)}\n`);
+  renameSync(file(`${name}.new`), file(name));
+}
+
+const { file: deals, seen, report } = await refresh({
+  get, old: readJson('deals.json'), seen: readJson('seen.json'), groupDeals: readJson('group-deals.json'),
+  names: readJson('names.json'), now: new Date(),
+});
+writeJson('deals.json', deals);
+writeJson('seen.json', seen);
+console.log(`${deals.deals.length} deals. Read ${report.pages} coupon pages.`);
+console.log(`Added: ${report.added.join(', ') || 'none'}`);
+console.log(`Removed: ${report.removed.join(', ') || 'none'}`);
+console.log(`Kept, though missing from the list: ${report.unlisted.join(', ') || 'none'}`);
+for (const line of [...report.failed, ...report.problems]) console.log(`Needs a look: ${line}`);

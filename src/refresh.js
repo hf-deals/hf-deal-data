@@ -1,0 +1,128 @@
+// Works out the new deal list. The caller supplies get(), so tests need no network.
+import { readCoupon } from './read-coupon.js';
+
+export const SITE = 'https://go.harborfreight.com';
+const COUPON_URL = /^https:\/\/go\.harborfreight\.com\/coupons\/\d{4}\/\d{2}\/[\w-]+\/$/;
+const MAX_LISTS = 5;
+
+// Obeys the site's robots.txt: stops if the general rules ever cover our pages.
+export function checkRobots(text) {
+  let applies = false;
+  let lastWasAgent = false;
+  for (const line of text.split(/\r?\n/)) {
+    const [, name, value] = line.replace(/#.*/, '').match(/^\s*([\w-]+)\s*:\s*(.*?)\s*$/) ?? [];
+    if (!name) continue;
+    if (/^user-agent$/i.test(name)) {
+      applies = (lastWasAgent && applies) || value === '*';
+      lastWasAgent = true;
+      continue;
+    }
+    lastWasAgent = false;
+    if (!applies || !/^disallow$/i.test(name) || !value) continue;
+    const pattern = new RegExp(`^${value.split('*').map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*').replace(/\\\$$/, '$')}`);
+    if (['/post-sitemap.xml', '/coupons/2026/12/184888-67488/'].some((path) => pattern.test(path))) {
+      throw new Error(`robots.txt no longer allows these pages (${value})`);
+    }
+  }
+}
+
+function readList(xml) {
+  if (!/<urlset[\s>]/.test(xml)) throw new Error('the coupon list was not recognised');
+  return [...xml.matchAll(/<url>([\s\S]*?)<\/url>/g)]
+    .map(([, entry]) => [entry.match(/<loc>(.*?)<\/loc>/)?.[1], entry.match(/<lastmod>(.*?)<\/lastmod>/)?.[1] ?? ''])
+    .filter(([url]) => COUPON_URL.test(url ?? ''));
+}
+
+const sameOffer = (a, b) => a.code === b.code && a.ends_on === b.ends_on
+  && a.discount.kind === b.discount.kind && a.discount.value === b.discount.value;
+
+export async function refresh({ get, old, seen, groupDeals, names, now, maxPages = 450 }) {
+  const today = now.toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+  checkRobots((await get(`${SITE}/robots.txt`)).body);
+
+  const listed = new Map();
+  for (let n = 1; n <= MAX_LISTS; n += 1) {
+    const reply = await get(`${SITE}/post-sitemap${n === 1 ? '' : n}.xml`);
+    if (reply.status === 404 && n > 1) break;
+    if (reply.status !== 200) throw new Error(`the coupon list answered ${reply.status}`);
+    const entries = readList(reply.body);
+    if (!entries.length) break;
+    entries.forEach(([url, changed]) => listed.set(url, changed));
+  }
+
+  const known = new Map(old.deals.map((deal) => [deal.source_url, deal]));
+  const current = old.deals.filter((deal) => deal.ends_on === null || deal.ends_on >= today);
+  const gone = current.filter((deal) => !listed.has(deal.source_url));
+  if (!listed.size || (current.length >= 20 && gone.length > current.length / 2)) {
+    throw new Error(`the coupon list dropped ${gone.length} of ${current.length} current deals, which looks like a fault`);
+  }
+
+  const deals = [];
+  const nextSeen = {};
+  const problems = [];
+  const failed = [];
+  const report = { unlisted: [] };
+  let pages = 0;
+  let unreadable = 0;
+  for (const [url, changed] of listed) {
+    const before = known.get(url);
+    const last = seen[url];
+    if (last && last.changed === changed) {
+      nextSeen[url] = last;
+      if (before) deals.push(before);
+      if (last.problem || last.note) problems.push(`${url}: ${last.problem || last.note}`);
+      continue;
+    }
+    const reply = pages < maxPages ? await get(url) : { status: 'not read this time' };
+    pages += 1;
+    if ([301, 302, 404, 410].includes(reply.status)) continue; // expired
+    if (reply.status !== 200) {
+      // Not marked as seen, so the next run tries again.
+      failed.push(`${url}: ${reply.status}`);
+      if (before) deals.push(before);
+      continue;
+    }
+    const { deal, problem, note } = readCoupon(reply.body, url, today, groupDeals, names);
+    if (problem) {
+      unreadable += 1;
+      problems.push(`${url}: ${problem}`);
+      nextSeen[url] = { changed, problem };
+      continue;
+    }
+    // Keep limits someone read off the coupon picture while the offer is the same.
+    if (before && deal.channel === null && sameOffer(before, deal)) {
+      deal.channel = before.channel;
+      deal.limits = before.limits;
+    }
+    deals.push(deal);
+    if (note) problems.push(`${url}: ${note}`);
+    nextSeen[url] = note ? { changed, note } : { changed };
+  }
+  // The site can serve an old copy of its list, so a current deal missing from
+  // it is dropped only when its own page is gone too.
+  for (const deal of gone) {
+    const reply = await get(deal.source_url);
+    if ([301, 302, 404, 410].includes(reply.status)) continue;
+    deals.push(deal);
+    if (seen[deal.source_url]) nextSeen[deal.source_url] = seen[deal.source_url];
+    report.unlisted.push(deal.id);
+  }
+  const read = pages - failed.length;
+  if (read >= 8 && unreadable > read / 4) {
+    throw new Error(`${unreadable} of ${read} coupon pages could not be read, so the page layout has probably changed`);
+  }
+  if (pages >= 8 && failed.length > pages / 2) {
+    throw new Error(`${failed.length} of ${pages} coupon pages did not load`);
+  }
+
+  const live = deals.filter((deal) => deal.ends_on === null || deal.ends_on >= today);
+  return {
+    file: { format: 1, updated: today, generated_at: now.toISOString(), deals: live },
+    seen: nextSeen,
+    report: {
+      ...report, pages, problems, failed,
+      added: live.filter((d) => !known.has(d.source_url)).map((d) => d.id),
+      removed: old.deals.filter((d) => !live.some((l) => l.source_url === d.source_url)).map((d) => d.id),
+    },
+  };
+}

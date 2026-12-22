@@ -1,0 +1,30 @@
+# hf-deal-data
+
+A list of current Harbor Freight coupons and deals in `data/deals.json`, refreshed twice a day. The HF Deal Labels browser extension downloads that file.
+
+Unofficial. Not affiliated with Harbor Freight Tools. Check the price and terms with the store before you rely on a deal.
+
+Needs Node 22 or later. There is nothing to install.
+
+```
+npm run update
+npm test
+```
+
+Each run reads robots.txt and the coupon site's sitemap, which lists the current coupons and when each page last changed. It then reads only new or changed coupon pages, one every 1.5 seconds. On GitHub, `.github/workflows/update-deals.yml` does this twice a day and saves the result.
+
+| File | Purpose |
+|---|---|
+| `data/deals.json` | The deals, in deal format version 1 |
+| `data/seen.json` | When each coupon page last changed, so it is not read again |
+| `data/names.json` | The store's brand names and category paths, used to work out rules for group deals |
+| `data/group-deals.json` | Hand-picked items for deals that name no item numbers, found by title. They apply again if the same deal returns. |
+
+## Know before relying on it
+
+- **Purchase limits, and "in-store only" on coupons with a code, are printed only on the coupon picture.** New coupons say "May be in-store only" and "See coupon for limits" instead of guessing.
+- **A new group deal names no items.** If its title clearly names a brand or category, it gets a rule marked `inferred`, which shows as "may apply". If not, it is left out. Either way each run lists it under "Needs a look", with any store link that may lead to the qualifying items.
+- **To settle a group deal,** add its title, `applies_to`, `needs_review` and `scope` (`captured` with `items_page`, or `approved`) to `group-deals.json`, delete its entry from `seen.json`, and run again.
+- **The site sometimes serves an old copy of its list.** A current deal missing from the list is dropped only when its own page is gone too.
+- **It stops without changing anything** if the site refuses it, robots.txt stops allowing the pages, more than half the current deals vanish at once, or many pages cannot be read.
+- Sales and clearance listed only on www.harborfreight.com are not covered.
