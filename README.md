@@ -21,7 +21,7 @@ Each run reads robots.txt and the coupon site's sitemap, which lists the current
 | `data/names.json` | The store's brand names and category paths, used to work out rules for group deals |
 | `data/group-deals.json` | Hand-picked items for deals that name no item numbers, found by title. They apply again if the same deal returns. |
 
-New fixed-price deals also get `regular_price`, the store's normal price, when it is clear. `src/read-badges.py` reads the red "25% OFF" badge on the coupon picture, and `src/regular-price.js` works out the price. If the badge can't be read or more than one price fits, the field is left out and each run lists the deal under "Needs a look". A picture that didn't download is tried again in the next run.
+New fixed-price deals also get `regular_price`, the store's normal price, when it is clear. `src/read-badges.py` reads the red "25% OFF" badge on the coupon picture, and `src/regular-price.js` works out the price. If the badge is clear but more than one price fits, the deal gets `percent_off` instead, the percent on the badge. If the badge can't be read, it gets neither. In both cases each run lists the deal under "Needs a look". A picture that didn't download is tried again in the next run.
 
 ## Know before relying on it
 

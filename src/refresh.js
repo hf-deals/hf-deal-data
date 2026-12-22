@@ -116,6 +116,7 @@ export async function refresh({ get, old, seen, groupDeals, names, handPrices = 
         deal.limits = before.limits;
       }
       if (before.regular_price) deal.regular_price = before.regular_price;
+      else if (before.percent_off) deal.percent_off = before.percent_off;
     }
     deals.push(deal);
     if (note) problems.push(`${url}: ${note}`);
@@ -144,6 +145,7 @@ export async function refresh({ get, old, seen, groupDeals, names, handPrices = 
     const page = nextSeen[deal.source_url];
     const byHand = handPrices[deal.id];
     if (byHand && byHand.deal === deal.discount.value) deal.regular_price = byHand.regular;
+    if (deal.regular_price) delete deal.percent_off;
     if (!page || (!page.picture && !page.price_unclear)) continue;
     if (deal.regular_price) {
       delete page.picture;

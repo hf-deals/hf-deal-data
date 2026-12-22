@@ -175,13 +175,15 @@ test('unclear prices are listed until settled by eye', async () => {
   const url = urlOf(id);
   const { deal } = read(id);
   const go = (handPrices) => refresh({
-    get: site([[id, '1']]).get, old: { deals: [structuredClone(deal)] }, seen: { [url]: { changed: '1', price_unclear: true } }, groupDeals, now, handPrices,
+    get: site([[id, '1']]).get, old: { deals: [{ ...structuredClone(deal), percent_off: 33 }] }, seen: { [url]: { changed: '1', price_unclear: true } }, groupDeals, now, handPrices,
   });
   const open = await go({});
   assert.deepEqual(open.pictures, []);
+  assert.equal(open.file.deals[0].percent_off, 33);
   assert.match(open.report.problems[0], /normal price unclear/);
   const settled = await go({ [id]: { deal: 1.99, regular: 2.99 } });
   assert.equal(settled.file.deals[0].regular_price, 2.99);
+  assert.equal(settled.file.deals[0].percent_off, undefined);
   assert.deepEqual(settled.seen, { [url]: { changed: '1' } });
   assert.deepEqual(settled.report.problems, []);
   const otherPrice = await go({ [id]: { deal: 1.49, regular: 2.99 } });
@@ -189,9 +191,15 @@ test('unclear prices are listed until settled by eye', async () => {
 });
 test('reading a badge adds the price or marks it unclear', () => {
   const [a, b, c] = ['a', 'b', 'c'].map((id) => oldDeal(id));
+  const several = oldDeal('d', { discount: { kind: 'fixed_price', value: 449.99 } });
   const seen = Object.fromEntries([a, b, c].map((d) => [d.source_url, { changed: '1', picture: '/x.png' }]));
   const unclear = addPrices([a, b, c], seen, { a: '33%', b: null });
   assert.equal(a.regular_price, 2.99);
+  assert.equal(a.percent_off, undefined);
+  assert.equal(b.percent_off, undefined);
+  addPrices([several], { [several.source_url]: { changed: '1', picture: '/x.png' } }, { d: '10%' });
+  assert.equal(several.percent_off, 10);
+  assert.equal(several.regular_price, undefined);
   assert.deepEqual(unclear, [b.source_url]);
   assert.deepEqual(Object.values(seen), [{ changed: '1' }, { changed: '1', price_unclear: true }, { changed: '1', picture: '/x.png' }]);
 });

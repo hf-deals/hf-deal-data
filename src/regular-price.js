@@ -27,6 +27,9 @@ export function addPrices(deals, seen, badges) {
       deal.regular_price = price;
       continue;
     }
+    // The badge was clear but several prices fit: keep the percent on its own.
+    const percent = badges[deal.id]?.match(/^(\d+)%$/);
+    if (percent) deal.percent_off = Number(percent[1]);
     page.price_unclear = true;
     unclear.push(deal.source_url);
   }
