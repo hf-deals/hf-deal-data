@@ -21,7 +21,16 @@ jobs:
         with:
           node-version: 22
       - run: npm test
-      - run: npm run update
+      - run: node src/update.js "$RUNNER_TEMP/pictures"
+      # Normal prices are an extra: if this fails, the deals are still saved.
+      - name: Read normal prices from the pictures of new deals
+        continue-on-error: true
+        run: |
+          ls "$RUNNER_TEMP"/pictures/*.png > /dev/null 2>&1 || exit 0
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq tesseract-ocr python3-pil
+          /usr/bin/python3 src/read-badges.py "$RUNNER_TEMP/pictures" "$RUNNER_TEMP/badges.json"
+          node src/add-prices.js "$RUNNER_TEMP/badges.json"
       - name: Save the new deals
         run: |
           git config user.name "deal-updater"

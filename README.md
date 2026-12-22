@@ -20,6 +20,8 @@ Each run reads robots.txt and the coupon site's sitemap, which lists the current
 | `data/names.json` | The store's brand names and category paths, used to work out rules for group deals |
 | `data/group-deals.json` | Hand-picked items for deals that name no item numbers, found by title. They apply again if the same deal returns. |
 
+New fixed-price deals also get `regular_price`, the store's normal price, when it is clear. `src/read-badges.py` reads the red "25% OFF" badge on the coupon picture, and `src/regular-price.js` works out the price. If the badge can't be read or more than one price fits, the field is left out.
+
 ## Know before relying on it
 
 - **Purchase limits, and "in-store only" on coupons with a code, are printed only on the coupon picture.** New coupons say "May be in-store only" and "See coupon for limits" instead of guessing.

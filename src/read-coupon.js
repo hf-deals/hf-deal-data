@@ -1,5 +1,5 @@
 // Turns one coupon page into a deal (deal format version 1). No network here.
-// Returns { deal, note } or, when the page cannot be read with certainty,
+// Returns { deal, note, picture } or, when the page cannot be read with certainty,
 // { problem }. A note is something a person should look at.
 import { inferRule } from './infer-rule.js';
 
@@ -46,6 +46,12 @@ function itemsPage(html) {
     return url.href;
   }
   return null;
+}
+
+// The same file is on the coupon site itself, which robots.txt covers.
+function picturePath(article) {
+  const image = pick(article, /<img[^>]*\bsrc="([^"]+)"[^>]*itemprop="image"/);
+  return image?.match(/\/wp-content\/uploads\/[\w./-]+\.png/)?.[0] ?? null;
 }
 
 const normalTitle = (title) => title.toLowerCase().replace(/[^a-z0-9%$]+/g, ' ').trim();
@@ -135,5 +141,6 @@ export function readCoupon(html, url, today, groupDeals = [], names = { brands: 
       ...(items_page && { items_page }),
     },
     note,
+    picture: picturePath(article),
   };
 }

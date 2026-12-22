@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { inferRule } from '../src/infer-rule.js';
 import { readCoupon } from '../src/read-coupon.js';
+import { regularPrice } from '../src/regular-price.js';
 import { checkRobots, refresh, SITE } from '../src/refresh.js';
 
 const page = (id) => readFileSync(new URL(`pages/${id}.html`, import.meta.url), 'utf8');
@@ -101,7 +102,7 @@ test('a new group deal is a flagged guess and records its item page', () => {
   assert.match(chosen.note, /now links to/);
 });
 
-const robots = 'User-Agent: *\nDisallow: /wp-\nDisallow: */wp-json\nDisallow: /?s=\n';
+const robots = 'User-Agent: *\nDisallow: /wp-\nAllow: /wp-content/uploads/\nDisallow: */wp-json\nDisallow: /?s=\n';
 const xml = (list) => `<urlset>${list.map(([id, changed]) => `<url><loc>${urlOf(id)}</loc><lastmod>${changed}</lastmod></url>`).join('')}</urlset>`;
 function site(list, pages = {}, rules = robots) {
   const asked = [];
@@ -148,6 +149,22 @@ test('a page that fails to load keeps its old deal and is tried again', async ()
   assert.equal(r.file.deals.length, 1);
   assert.deepEqual(r.seen, {});
 });
+test('a normal price is given only when one price fits', () => {
+  assert.equal(regularPrice(29.99, '25%'), 39.99);
+  assert.equal(regularPrice(599.99, '$50'), 649.99);
+  assert.equal(regularPrice(449.99, '10%'), null); // 499.99 up to 505.99 fit
+  assert.equal(regularPrice(6, '17%'), null); // 7.29, not a .99 price
+  assert.equal(regularPrice(6, null), null);
+});
+test('asks for pictures of new deals only, and keeps prices already read', async () => {
+  const id = '184888-67488';
+  const pages = { [urlOf(id)]: page(id) };
+  const fresh = await run(site([[id, '2']], pages), [], {});
+  assert.deepEqual(fresh.pictures, [{ id, url: `${SITE}/wp-content/uploads/2026/12/184888_dec26_26055543.png` }]);
+  const again = await run(site([[id, '2']], pages), [oldDeal(id, { regular_price: 2.99 })], { [urlOf(id)]: { changed: '1' } });
+  assert.deepEqual(again.pictures, []);
+  assert.equal(again.file.deals[0].regular_price, 2.99);
+});
 test('a refusal partway keeps what was read and asks for nothing more', async () => {
   const s = site([['184888-67488', '1'], ['a', '2'], ['b', '2']], { [urlOf('184888-67488')]: page('184888-67488') });
   const get = async (url) => {
@@ -172,5 +189,6 @@ test('stops when most deals vanish, the layout changes, or robots.txt forbids it
   await assert.rejects(run(site(many.map((d) => [d.id, '2']), Object.fromEntries(many.map((d) => [d.source_url, '<html>']))), many, {}), /layout/);
   await assert.rejects(run(site([['a', '1']], {}, 'User-agent: *\nDisallow: /coupons/'), [], {}), /robots/);
   checkRobots(robots);
+  assert.throws(() => checkRobots('User-agent: *\nDisallow: /wp-'), /uploads/);
   checkRobots('User-agent: OtherBot\nDisallow: /\n\nUser-agent: *\nDisallow: /search');
 });

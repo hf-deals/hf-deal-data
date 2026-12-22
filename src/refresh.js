@@ -7,6 +7,8 @@ const MAX_LISTS = 5;
 
 // Obeys the site's robots.txt: stops if the general rules ever cover our pages.
 export function checkRobots(text) {
+  const paths = ['/post-sitemap.xml', '/coupons/2026/12/184888-67488/', '/wp-content/uploads/2026/12/a.png'];
+  const rules = [];
   let applies = false;
   let lastWasAgent = false;
   for (const line of text.split(/\r?\n/)) {
@@ -18,11 +20,15 @@ export function checkRobots(text) {
       continue;
     }
     lastWasAgent = false;
-    if (!applies || !/^disallow$/i.test(name) || !value) continue;
+    if (!applies || !/^(dis)?allow$/i.test(name) || !value) continue;
     const pattern = new RegExp(`^${value.split('*').map((s) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*').replace(/\\\$$/, '$')}`);
-    if (['/post-sitemap.xml', '/coupons/2026/12/184888-67488/'].some((path) => pattern.test(path))) {
-      throw new Error(`robots.txt no longer allows these pages (${value})`);
-    }
+    rules.push({ pattern, value, allow: /^allow$/i.test(name) });
+  }
+  for (const path of paths) {
+    // The longest matching rule wins, and "allow" wins a tie.
+    const [rule] = rules.filter((r) => r.pattern.test(path))
+      .sort((a, b) => b.value.length - a.value.length || b.allow - a.allow);
+    if (rule && !rule.allow) throw new Error(`robots.txt no longer allows ${path} (${rule.value})`);
   }
 }
 
@@ -74,6 +80,7 @@ export async function refresh({ get, old, seen, groupDeals, names, now, maxPages
   const nextSeen = {};
   const problems = [];
   const failed = [];
+  const pictures = [];
   const report = { unlisted: [] };
   let pages = 0;
   let unreadable = 0;
@@ -95,7 +102,7 @@ export async function refresh({ get, old, seen, groupDeals, names, now, maxPages
       if (before) deals.push(before);
       continue;
     }
-    const { deal, problem, note } = readCoupon(reply.body, url, today, groupDeals, names);
+    const { deal, problem, note, picture } = readCoupon(reply.body, url, today, groupDeals, names);
     if (problem) {
       unreadable += 1;
       problems.push(`${url}: ${problem}`);
@@ -103,9 +110,15 @@ export async function refresh({ get, old, seen, groupDeals, names, now, maxPages
       continue;
     }
     // Keep limits someone read off the coupon picture while the offer is the same.
-    if (before && deal.channel === null && sameOffer(before, deal)) {
-      deal.channel = before.channel;
-      deal.limits = before.limits;
+    if (before && sameOffer(before, deal)) {
+      if (deal.channel === null) {
+        deal.channel = before.channel;
+        deal.limits = before.limits;
+      }
+      if (before.regular_price) deal.regular_price = before.regular_price;
+    }
+    if (picture && deal.discount.kind === 'fixed_price' && !deal.regular_price) {
+      pictures.push({ id: deal.id, url: `${SITE}${picture}` });
     }
     deals.push(deal);
     if (note) problems.push(`${url}: ${note}`);
@@ -132,6 +145,7 @@ export async function refresh({ get, old, seen, groupDeals, names, now, maxPages
   return {
     file: { format: 1, updated: today, generated_at: now.toISOString(), deals: live },
     seen: nextSeen,
+    pictures,
     report: {
       ...report, pages, refused, problems, failed,
       added: live.filter((d) => !known.has(d.source_url)).map((d) => d.id),
