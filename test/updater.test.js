@@ -148,6 +148,19 @@ test('a page that fails to load keeps its old deal and is tried again', async ()
   assert.equal(r.file.deals.length, 1);
   assert.deepEqual(r.seen, {});
 });
+test('a refusal partway keeps what was read and asks for nothing more', async () => {
+  const s = site([['184888-67488', '1'], ['a', '2'], ['b', '2']], { [urlOf('184888-67488')]: page('184888-67488') });
+  const get = async (url) => {
+    const reply = await s.get(url);
+    if (url === urlOf('a')) throw Object.assign(new Error('refused'), { stop: true });
+    return reply;
+  };
+  const r = await run({ get }, [oldDeal('a'), oldDeal('b'), oldDeal('gone')], {});
+  assert.deepEqual(s.coupons(), [urlOf('184888-67488'), urlOf('a')]);
+  assert.deepEqual(r.file.deals.map((d) => d.id), ['184888-67488', 'a', 'b', 'gone']);
+  assert.deepEqual(Object.keys(r.seen), [urlOf('184888-67488')]);
+  assert.equal(r.report.refused, true);
+});
 test('expired pages redirect and are dropped', async () => {
   const r = await run(site([['a', '2']], { [urlOf('a')]: 301 }), [oldDeal('a')], {});
   assert.equal(r.file.deals.length, 0);

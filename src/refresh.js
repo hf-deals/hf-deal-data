@@ -36,7 +36,7 @@ function readList(xml) {
 const sameOffer = (a, b) => a.code === b.code && a.ends_on === b.ends_on
   && a.discount.kind === b.discount.kind && a.discount.value === b.discount.value;
 
-export async function refresh({ get, old, seen, groupDeals, names, now, maxPages = 450 }) {
+export async function refresh({ get, old, seen, groupDeals, names, now, maxPages = 300 }) {
   const today = now.toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
   checkRobots((await get(`${SITE}/robots.txt`)).body);
 
@@ -57,6 +57,19 @@ export async function refresh({ get, old, seen, groupDeals, names, now, maxPages
     throw new Error(`the coupon list dropped ${gone.length} of ${current.length} current deals, which looks like a fault`);
   }
 
+  // Being refused partway means stop asking, but keep what was read so far.
+  let refused = false;
+  const ask = async (url) => {
+    if (refused) return { status: 'not read this time' };
+    try {
+      return await get(url);
+    } catch (error) {
+      if (!error.stop) throw error;
+      refused = true;
+      return { status: 'refused' };
+    }
+  };
+
   const deals = [];
   const nextSeen = {};
   const problems = [];
@@ -73,8 +86,8 @@ export async function refresh({ get, old, seen, groupDeals, names, now, maxPages
       if (last.problem || last.note) problems.push(`${url}: ${last.problem || last.note}`);
       continue;
     }
-    const reply = pages < maxPages ? await get(url) : { status: 'not read this time' };
-    pages += 1;
+    const reply = pages < maxPages ? await ask(url) : { status: 'not read this time' };
+    if (reply.status !== 'not read this time') pages += 1;
     if ([301, 302, 404, 410].includes(reply.status)) continue; // expired
     if (reply.status !== 200) {
       // Not marked as seen, so the next run tries again.
@@ -101,18 +114,18 @@ export async function refresh({ get, old, seen, groupDeals, names, now, maxPages
   // The site can serve an old copy of its list, so a current deal missing from
   // it is dropped only when its own page is gone too.
   for (const deal of gone) {
-    const reply = await get(deal.source_url);
+    const reply = await ask(deal.source_url);
     if ([301, 302, 404, 410].includes(reply.status)) continue;
     deals.push(deal);
     if (seen[deal.source_url]) nextSeen[deal.source_url] = seen[deal.source_url];
     report.unlisted.push(deal.id);
   }
-  const read = pages - failed.length;
+  const read = pages - failed.filter((line) => !line.endsWith('not read this time')).length;
   if (read >= 8 && unreadable > read / 4) {
     throw new Error(`${unreadable} of ${read} coupon pages could not be read, so the page layout has probably changed`);
   }
-  if (pages >= 8 && failed.length > pages / 2) {
-    throw new Error(`${failed.length} of ${pages} coupon pages did not load`);
+  if (pages >= 8 && !refused && pages - read > pages / 2) {
+    throw new Error(`${pages - read} of ${pages} coupon pages did not load`);
   }
 
   const live = deals.filter((deal) => deal.ends_on === null || deal.ends_on >= today);
@@ -120,7 +133,7 @@ export async function refresh({ get, old, seen, groupDeals, names, now, maxPages
     file: { format: 1, updated: today, generated_at: now.toISOString(), deals: live },
     seen: nextSeen,
     report: {
-      ...report, pages, problems, failed,
+      ...report, pages, refused, problems, failed,
       added: live.filter((d) => !known.has(d.source_url)).map((d) => d.id),
       removed: old.deals.filter((d) => !live.some((l) => l.source_url === d.source_url)).map((d) => d.id),
     },

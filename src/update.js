@@ -3,7 +3,7 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { refresh, SITE } from './refresh.js';
 
-const PAUSE_MS = 1500;
+const PAUSE_MS = 3000;
 const file = (name) => new URL(`../data/${name}`, import.meta.url);
 const readJson = (name) => JSON.parse(readFileSync(file(name), 'utf8'));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -43,6 +43,7 @@ const { file: deals, seen, report } = await refresh({
 writeJson('deals.json', deals);
 writeJson('seen.json', seen);
 console.log(`${deals.deals.length} deals. Read ${report.pages} coupon pages.`);
+if (report.refused) console.log('The site refused a request, so this run stopped early. The next run continues.');
 console.log(`Added: ${report.added.join(', ') || 'none'}`);
 console.log(`Removed: ${report.removed.join(', ') || 'none'}`);
 console.log(`Kept, though missing from the list: ${report.unlisted.join(', ') || 'none'}`);

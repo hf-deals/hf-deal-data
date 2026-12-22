@@ -11,7 +11,7 @@ npm run update
 npm test
 ```
 
-Each run reads robots.txt and the coupon site's sitemap, which lists the current coupons and when each page last changed. It then reads only new or changed coupon pages, one every 1.5 seconds. On GitHub, `.github/workflows/update-deals.yml` does this twice a day and saves the result.
+Each run reads robots.txt and the coupon site's sitemap, which lists the current coupons and when each page last changed. It then reads only new or changed coupon pages, one every 3 seconds. On GitHub, `.github/workflows/update-deals.yml` does this twice a day and saves the result.
 
 | File | Purpose |
 |---|---|
@@ -26,5 +26,6 @@ Each run reads robots.txt and the coupon site's sitemap, which lists the current
 - **A new group deal names no items.** If its title clearly names a brand or category, it gets a rule marked `inferred`, which shows as "may apply". If not, it is left out. Either way each run lists it under "Needs a look", with any store link that may lead to the qualifying items.
 - **To settle a group deal,** add its title, `applies_to`, `needs_review` and `scope` (`captured` with `items_page`, or `approved`) to `group-deals.json`, delete its entry from `seen.json`, and run again.
 - **The site sometimes serves an old copy of its list.** A current deal missing from the list is dropped only when its own page is gone too.
-- **It stops without changing anything** if the site refuses it, robots.txt stops allowing the pages, more than half the current deals vanish at once, or many pages cannot be read.
+- **If the site refuses a page partway,** it stops asking, saves what it read, and continues in the next run.
+- **It stops without changing anything** if the site refuses the coupon list, robots.txt stops allowing the pages, more than half the current deals vanish at once, or many pages cannot be read.
 - Sales and clearance listed only on www.harborfreight.com are not covered.
