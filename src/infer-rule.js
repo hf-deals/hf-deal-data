@@ -5,6 +5,17 @@ const words = (text) => text.toLowerCase().replace(/[®™©'’.]/g, '').replac
 const JOINERS = new Set(['and', 'or', ',']);
 const VAGUE = new Set(['sets', 'set', 'kits', 'parts', 'accessories', 'tools', 'sae', 'metric']);
 
+// The store keeps most sockets and ratchets in mixed "socket and ratchet sets",
+// so their everyday names cover that category too.
+const SHELF = 'hand-tools/sockets-ratchets';
+const SETS = `${SHELF}/socket-ratchet-sets`;
+const EVERYDAY_NAMES = new Map([
+  ['sockets', [`${SHELF}/sockets`, SETS]],
+  ['socket sets', [`${SHELF}/sockets`, SETS]],
+  ['ratchets', [`${SHELF}/ratchets`, SETS]],
+  ['ratchet sets', [`${SHELF}/ratchets`, SETS]],
+]);
+
 function longestAt(list, at, phrases) {
   for (let length = Math.min(8, list.length - at); length > 0; length -= 1) {
     const found = phrases.get(list.slice(at, at + length).join(' '));
@@ -28,6 +39,10 @@ export function inferRule(title, { brands, categories }) {
   const rest = title.replace(/^.*?\boff\b/i, '').replace(/^\s*(all|any)\b/i, '');
   const brandPhrases = group(brands, (brand) => brand);
   const categoryPhrases = group(categories, (path) => path.split('/').pop());
+  for (const [name, paths] of EVERYDAY_NAMES) {
+    const known = paths.filter((path) => categories.includes(path));
+    if (known.length) categoryPhrases.set(name, known);
+  }
 
   const list = words(rest);
   const foundBrands = [];
@@ -47,8 +62,9 @@ export function inferRule(title, { brands, categories }) {
     const phrase = hit && other.slice(i, i + hit.length);
     // A category must end its part of the title: "socket" in "socket trays" is not sockets.
     if (hit && (next === undefined || JOINERS.has(next)) && !phrase.every((w) => VAGUE.has(w))) {
-      // "Flare nut wrenches" must not become all wrenches.
-      if (waiting && hit.length === 1) return null;
+      // "Flare nut wrenches" must not become all wrenches, nor "impact socket
+      // sets" all sockets.
+      if (waiting && (hit.length === 1 || EVERYDAY_NAMES.has(phrase.join(' ')))) return null;
       foundCategories.push(...hit.found);
       waiting = 0;
       i += hit.length;

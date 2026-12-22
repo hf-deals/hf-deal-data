@@ -55,9 +55,12 @@ test('an unknown layout or missing price is a problem, not a deal', () => {
 const names = JSON.parse(readFileSync(new URL('../data/names.json', import.meta.url), 'utf8'));
 const infer = (title) => inferRule(title, names)?.[0] ?? null;
 test('a clear group title gives a brand and category rule', () => {
-  const ratchets = infer('SAVE 20% Off All QUINN Ratchets and Sockets');
-  assert.deepEqual(ratchets.brands, ['QUINN']);
-  assert.deepEqual(ratchets.categories.sort(), ['hand-tools/sockets-ratchets/ratchets', 'hand-tools/sockets-ratchets/sockets']);
+  for (const title of ['SAVE 20% Off All QUINN Ratchets and Sockets', '40% Off All QUINN Sockets and Ratchets', 'SAVE 40% Off All QUINN Socket Sets and Ratchets']) {
+    const rule = infer(title);
+    assert.deepEqual(rule.brands, ['QUINN'], title);
+    // Not hand-tools/tool-sets/tool-kits, which holds mixed sets with wrenches such as 73112.
+    assert.deepEqual(rule.categories.sort(), ['ratchets', 'socket-ratchet-sets', 'sockets'].map((c) => `hand-tools/sockets-ratchets/${c}`), title);
+  }
   assert.deepEqual(infer('25% Off All ICON'), { brands: ['ICON'] });
   assert.deepEqual(infer('SAVE 25% Off All PITTSBURGH PRO Torque Wrenches').brands, ['PITTSBURGH PRO']);
   assert.ok(infer('SAVE 25% Off All PITTSBURGH Aluminum or Steel Pipe Wrenches').categories.every((c) => c.includes('/pipe-wrenches')));
@@ -65,7 +68,8 @@ test('a clear group title gives a brand and category rule', () => {
 });
 test('an unclear group title gives no rule', () => {
   for (const title of ['20% Off Any Single Item', '25% Off All QUINN Flare Nut Wrenches', '25% Off All Glow Worms', '25% Off All ICON Tools Excluding Wrenches',
-    '25% Off Select BAUER Drills', '25% Off All QUINN Ratchets and Glow Worms', '25% Off All QUINN Socket Trays']) assert.equal(infer(title), null, title);
+    '25% Off Select BAUER Drills', '25% Off All QUINN Ratchets and Glow Worms', '25% Off All QUINN Socket Trays',
+    '25% Off All QUINN Impact Socket Sets', '25% Off All QUINN 1/4 in. Drive Sockets']) assert.equal(infer(title), null, title);
 });
 test('a new group deal is a flagged guess and records its item page', () => {
   const link = '<a href="https://www.harborfreight.com/deals/tie-downs.html?utm_source=go&#038;p=2">Shop now</a>';
