@@ -42,10 +42,15 @@ function readList(xml) {
 const sameOffer = (a, b) => a.code === b.code && a.ends_on === b.ends_on
   && a.discount.kind === b.discount.kind && a.discount.value === b.discount.value;
 
-// The same sale from a coupon page: same discount and last day, same brand.
-const covers = (deal, byHand) => deal.ends_on === byHand.ends_on
-  && deal.discount.kind === byHand.discount.kind && deal.discount.value === byHand.discount.value
-  && byHand.applies_to.flatMap((s) => s.brands ?? []).every((brand) => deal.title.toLowerCase().includes(brand.toLowerCase()));
+// The same sale from a coupon page: same discount and last day, same brand. A
+// deal that lists only item numbers names no brand, so its title's words count.
+const covers = (deal, byHand) => {
+  const brands = byHand.applies_to.flatMap((s) => s.brands ?? []);
+  const words = brands.length ? brands : byHand.title.match(/[a-z]{4,}/gi) ?? [byHand.title];
+  return deal.ends_on === byHand.ends_on
+    && deal.discount.kind === byHand.discount.kind && deal.discount.value === byHand.discount.value
+    && words.every((word) => deal.title.toLowerCase().includes(word.toLowerCase()));
+};
 
 export async function refresh({ get, old: saved, seen, groupDeals, names, handPrices = {}, extraDeals = [], now, maxPages = 300 }) {
   const today = now.toLocaleDateString('en-CA', { timeZone: 'America/New_York' });

@@ -223,6 +223,19 @@ test('a deal added by hand stays until its coupon page appears or it ends', asyn
   const after = await go(s, second.file.deals, second.seen, '2026-12-24T06:00:00Z');
   assert.deepEqual(after.file.deals.map((d) => d.id), ['a']);
 });
+test('a deal added by hand that lists only item numbers gives way only to its own coupon page', async () => {
+  const extra = {
+    id: 'hand', title: '40% Off All QUINN Sockets and Ratchets', discount: { kind: 'percent_off', value: 40 }, starts_on: '2026-12-23', ends_on: '2026-12-23',
+    applies_to: [{ skus: ['70301'] }], source_url: 'https://www.harborfreight.com/promotions/quinn-hand-tools.html',
+  };
+  const ids = async (title) => {
+    const deal = oldDeal('a', { title, discount: extra.discount, ends_on: extra.ends_on });
+    const r = await refresh({ get: site([['a', '1']]).get, old: { deals: [deal] }, seen: { [urlOf('a')]: { changed: '1' } }, groupDeals, names, extraDeals: [extra], now: new Date('2026-12-23T18:00:00Z') });
+    return r.file.deals.map((d) => d.id);
+  };
+  assert.deepEqual(await ids('40% Off All BAUER Batteries'), ['a', 'hand']);
+  assert.deepEqual(await ids('Save 40% Off All Quinn Ratchets and Sockets'), ['a']);
+});
 test('a refusal partway keeps what was read and asks for nothing more', async () => {
   const s = site([['184888-67488', '1'], ['a', '2'], ['b', '2']], { [urlOf('184888-67488')]: page('184888-67488') });
   const get = async (url) => {
