@@ -19,6 +19,7 @@ Each run reads robots.txt and the coupon site's sitemap, which lists the current
 | `data/seen.json` | When each coupon page last changed, so it is not read again, and which pictures still need reading |
 | `data/regular-prices.json` | Normal prices settled by eye, by deal id: `{ "184733-59482": { "deal": 599.99, "regular": 649.99 } }`. Used only while the deal price is the same. |
 | `data/names.json` | The store's brand names and category paths, used to work out rules for group deals |
+| `data/extra-deals.json` | Deals the store has announced but not given a coupon page yet, added by hand. Each one leaves by itself after its last day, or when a coupon page with the same brand, discount and last day appears. |
 | `data/group-deals.json` | Hand-picked items for deals that name no item numbers, found by title. They apply again if the same deal returns. |
 
 New fixed-price deals also get `regular_price`, the store's normal price, when it is clear. `src/read-badges.py` reads the red "25% OFF" badge on the coupon picture, and `src/regular-price.js` works out the price. If the badge is clear but more than one price fits, the deal gets `percent_off` instead, the percent on the badge. If the badge can't be read, it gets neither. In both cases each run lists the deal under "Needs a look". A picture that didn't download is tried again in the next run.

@@ -42,8 +42,15 @@ function readList(xml) {
 const sameOffer = (a, b) => a.code === b.code && a.ends_on === b.ends_on
   && a.discount.kind === b.discount.kind && a.discount.value === b.discount.value;
 
-export async function refresh({ get, old, seen, groupDeals, names, handPrices = {}, now, maxPages = 300 }) {
+// The same sale from a coupon page: same discount and last day, same brand.
+const covers = (deal, byHand) => deal.ends_on === byHand.ends_on
+  && deal.discount.kind === byHand.discount.kind && deal.discount.value === byHand.discount.value
+  && byHand.applies_to.flatMap((s) => s.brands ?? []).every((brand) => deal.title.toLowerCase().includes(brand.toLowerCase()));
+
+export async function refresh({ get, old: saved, seen, groupDeals, names, handPrices = {}, extraDeals = [], now, maxPages = 300 }) {
   const today = now.toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+  // Deals added by hand are put back fresh each time, at the end.
+  const old = { ...saved, deals: saved.deals.filter((deal) => !deal.by_hand) };
   checkRobots((await get(`${SITE}/robots.txt`)).body);
 
   const listed = new Map();
@@ -154,15 +161,22 @@ export async function refresh({ get, old, seen, groupDeals, names, handPrices = 
     else problems.push(`${deal.source_url}: normal price unclear, settle it in data/regular-prices.json`);
   }
 
-  const live = deals.filter((deal) => deal.ends_on === null || deal.ends_on >= today);
+  const isLive = (deal) => deal.ends_on === null || deal.ends_on >= today;
+  const live = deals.filter(isLive);
+  for (const extra of extraDeals.filter(isLive)) {
+    // The coupon page, once there is one, replaces the deal added by hand.
+    const page = live.find((deal) => covers(deal, extra));
+    if (page) problems.push(`${extra.id}: replaced by ${page.source_url}, so it can leave data/extra-deals.json`);
+    else live.push({ ...extra, by_hand: true });
+  }
   return {
     file: { format: 1, updated: today, generated_at: now.toISOString(), deals: live },
     seen: nextSeen,
     pictures,
     report: {
       ...report, pages, refused, problems, failed,
-      added: live.filter((d) => !known.has(d.source_url)).map((d) => d.id),
-      removed: old.deals.filter((d) => !live.some((l) => l.source_url === d.source_url)).map((d) => d.id),
+      added: live.filter((d) => !saved.deals.some((o) => o.source_url === d.source_url)).map((d) => d.id),
+      removed: saved.deals.filter((d) => !live.some((l) => l.source_url === d.source_url)).map((d) => d.id),
     },
   };
 }

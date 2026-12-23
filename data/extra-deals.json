@@ -1,0 +1,54 @@
+[
+  {
+    "id": "12-days-day-12-quinn",
+    "title": "40% Off All QUINN Sockets and Ratchets",
+    "type": "sale",
+    "audience": "everyone",
+    "discount": {
+      "kind": "percent_off",
+      "value": 40
+    },
+    "starts_on": "2026-12-23",
+    "ends_on": "2026-12-23",
+    "code": null,
+    "channel": "in_store",
+    "scope": "inferred",
+    "applies_to": [
+      {
+        "brands": [
+          "QUINN"
+        ],
+        "categories": [
+          "hand-tools/sockets-ratchets/ratchets",
+          "hand-tools/sockets-ratchets/sockets",
+          "hand-tools/sockets-ratchets/socket-ratchet-sets"
+        ]
+      }
+    ],
+    "excludes": [
+      {
+        "categories": [
+          "hand-tools/tool-sets/tool-kits"
+        ]
+      },
+      {
+        "skus": [
+          "73112"
+        ]
+      }
+    ],
+    "limits": {
+      "min_item_price": null,
+      "max_item_price": null,
+      "min_subtotal": null,
+      "text": "In-store only, while supplies last. Wednesday, December 23 only. No coupon required. See Harbor Freight's offer details."
+    },
+    "source_url": "https://go.harborfreight.com/wp-content/uploads/2026/12/1226_DotD_0x320_Ad_Day12.png",
+    "checked_on": "2026-12-22",
+    "confidence": "verified",
+    "event": "12 Days of Deals, day 12",
+    "needs_review": [
+      "Read from Harbor Freight's ad picture. Replace with the coupon page when it is posted. The ad lists no item numbers, so the items are worked out from the title."
+    ]
+  }
+]

@@ -39,7 +39,8 @@ function writeJson(name, value) {
 
 const { file: deals, seen, pictures, report } = await refresh({
   get, old: readJson('deals.json'), seen: readJson('seen.json'), groupDeals: readJson('group-deals.json'),
-  names: readJson('names.json'), handPrices: readJson('regular-prices.json'), now: new Date(),
+  names: readJson('names.json'), handPrices: readJson('regular-prices.json'),
+  extraDeals: readJson('extra-deals.json'), now: new Date(),
 });
 writeJson('deals.json', deals);
 writeJson('seen.json', seen);

@@ -203,6 +203,26 @@ test('reading a badge adds the price or marks it unclear', () => {
   assert.deepEqual(unclear, [b.source_url]);
   assert.deepEqual(Object.values(seen), [{ changed: '1' }, { changed: '1', price_unclear: true }, { changed: '1', picture: '/x.png' }]);
 });
+test('a deal added by hand stays until its coupon page appears or it ends', async () => {
+  const extra = {
+    id: 'hand', title: '40% Off All QUINN Sockets and Ratchets', discount: { kind: 'percent_off', value: 40 }, starts_on: '2026-12-23', ends_on: '2026-12-23',
+    applies_to: inferRule('40% Off All QUINN Sockets and Ratchets', names).applies_to, source_url: `${SITE}/wp-content/uploads/ad.png`,
+  };
+  const go = (s, deals, seen, at) => refresh({ get: s.get, old: { deals }, seen, groupDeals, names, extraDeals: [extra], now: new Date(at) });
+  const seen = { [urlOf('a')]: { changed: '1' } };
+  const s = site([['a', '1']]);
+  const first = await go(s, [oldDeal('a')], seen, '2026-12-23T06:00:00Z');
+  assert.deepEqual(first.file.deals.map((d) => d.id), ['a', 'hand']);
+  const second = await go(s, first.file.deals, first.seen, '2026-12-23T18:00:00Z');
+  assert.deepEqual(second.file.deals.map((d) => d.id), ['a', 'hand']);
+  assert.deepEqual([second.report.added, second.report.removed], [[], []]);
+  assert.deepEqual(s.coupons(), []); // it has no page to look for
+  const real = page('184733-001').replaceAll('SAVE 25% Off All Ratcheting Tie-Downs', 'SAVE 40% Off All QUINN Ratchets and Sockets').replaceAll('12/31/2026', '12/23/2026');
+  const third = await go(site([['a', '1'], ['185153-001', '1']], { [urlOf('185153-001')]: real }), second.file.deals, second.seen, '2026-12-23T18:00:00Z');
+  assert.deepEqual(third.file.deals.map((d) => d.id), ['a', '185153-001']);
+  const after = await go(s, second.file.deals, second.seen, '2026-12-24T06:00:00Z');
+  assert.deepEqual(after.file.deals.map((d) => d.id), ['a']);
+});
 test('a refusal partway keeps what was read and asks for nothing more', async () => {
   const s = site([['184888-67488', '1'], ['a', '2'], ['b', '2']], { [urlOf('184888-67488')]: page('184888-67488') });
   const get = async (url) => {
