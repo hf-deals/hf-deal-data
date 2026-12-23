@@ -23,6 +23,12 @@
           "hand-tools/sockets-ratchets/sockets",
           "hand-tools/sockets-ratchets/socket-ratchet-sets"
         ]
+      },
+      {
+        "skus": [
+          "70301",
+          "70302"
+        ]
       }
     ],
     "excludes": [
@@ -43,12 +49,13 @@
       "min_subtotal": null,
       "text": "In-store only, while supplies last. Wednesday, December 23 only. No coupon required. See Harbor Freight's offer details."
     },
-    "source_url": "https://go.harborfreight.com/wp-content/uploads/2026/12/1226_DotD_0x320_Ad_Day12.png",
-    "checked_on": "2026-12-22",
+    "source_url": "https://www.harborfreight.com/promotions/quinn-hand-tools.html",
+    "checked_on": "2026-12-23",
     "confidence": "verified",
     "event": "12 Days of Deals, day 12",
     "needs_review": [
-      "Read from Harbor Freight's ad picture. Replace with the coupon page when it is posted. The ad lists no item numbers, so the items are worked out from the title."
-    ]
+      "Terms read from Harbor Freight's ad picture. The ad lists no item numbers, so the items are worked out from the title, plus 70301 and 70302, which are on the store's sale page. Replace with that page's full item list once it is captured."
+    ],
+    "items_page": "https://www.harborfreight.com/promotions/quinn-hand-tools.html"
   }
 ]
