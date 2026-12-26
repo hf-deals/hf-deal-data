@@ -251,11 +251,6 @@ test('a deal on all items up to a price covers the whole store below it', () => 
   const vague = page('184918-030').replaceAll('All Items $10 and Under', 'Select Items $10 and Under');
   assert.match(readCoupon(vague, urlOf('x'), '2026-12-26').problem, /chosen by hand/);
 });
-test('deals for everyone come before member deals', async () => {
-  const s = site([['184919-030', '1'], ['184918-030', '1']], { [urlOf('184919-030')]: page('184919-030'), [urlOf('184918-030')]: page('184918-030') });
-  const r = await run(s, [], {});
-  assert.deepEqual(r.file.deals.map((d) => d.id), ['184918-030', '184919-030']);
-});
 test('a refusal partway keeps what was read and asks for nothing more', async () => {
   const s = site([['184888-67488', '1'], ['a', '2'], ['b', '2']], { [urlOf('184888-67488')]: page('184888-67488') });
   const get = async (url) => {

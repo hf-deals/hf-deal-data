@@ -28,6 +28,7 @@ New fixed-price deals also get `regular_price`, the store's normal price, when i
 
 - **Purchase limits, and "in-store only" on coupons with a code, are printed only on the coupon picture.** New coupons say "May be in-store only" and "See coupon for limits" instead of guessing.
 - **A new group deal names no items.** If its title clearly names a brand or category, it gets a rule marked `inferred`, which shows as "may apply". If not, it is left out. Either way each run lists it under "Needs a look", with any store link that may lead to the qualifying items.
+- **A deal on "All Items $10 and Under"** (any price) covers the whole store up to that price and is published without help.
 - **To settle a group deal,** add its title, `applies_to`, `needs_review` and `scope` (`captured` with `items_page`, or `approved`) to `group-deals.json`, delete its entry from `seen.json`, and run again.
 - **The site sometimes serves an old copy of its list.** A current deal missing from the list is dropped only when its own page is gone too.
 - **If the site refuses a page partway,** it stops asking, saves what it read, and continues in the next run.

@@ -174,9 +174,6 @@ export async function refresh({ get, old: saved, seen, groupDeals, names, handPr
     if (page) problems.push(`${extra.id}: replaced by ${page.source_url}, so it can leave data/extra-deals.json`);
     else live.push({ ...extra, by_hand: true });
   }
-  // At equal prices the extension keeps this order and shows two deals at most,
-  // so what everyone can use comes before what only members can.
-  live.sort((a, b) => (a.audience === 'itc_members') - (b.audience === 'itc_members'));
   return {
     file: { format: 1, updated: today, generated_at: now.toISOString(), deals: live },
     seen: nextSeen,
