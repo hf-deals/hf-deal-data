@@ -48,6 +48,12 @@ function itemsPage(html) {
   return null;
 }
 
+// "Save 30% Off All Items $10 and Under" covers the whole store up to a price.
+function priceCap(title) {
+  const cap = title.match(/\boff all items \$(\d[\d,]*(?:\.\d\d)?) (?:and|or) (?:under|less)\W*$/i);
+  return cap && Number(cap[1].replace(/,/g, ''));
+}
+
 // The same file is on the coupon site itself, which robots.txt covers.
 function picturePath(article) {
   const image = pick(article, /<img[^>]*\bsrc="([^"]+)"[^>]*itemprop="image"/);
@@ -76,6 +82,7 @@ export function readCoupon(html, url, today, groupDeals = [], names = { brands: 
   // Tags name every item number, but on a group deal they are unrelated. So
   // they count only when the coupon's own words name an item.
   const named = itemNumbers(`${body} ${alt}`);
+  const cap = named.length ? null : priceCap(title);
   let applies_to;
   let needs_review = [];
   let excludes = [];
@@ -85,6 +92,10 @@ export function readCoupon(html, url, today, groupDeals = [], names = { brands: 
   if (named.length) {
     const tagged = [...footer.matchAll(/\/sku\/(\d+)\//g)].map((m) => m[1]);
     applies_to = [{ skus: [...new Set([...named, ...itemNumbers(textOf(footer)), ...tagged])] }];
+  } else if (cap) {
+    // The coupon itself says what it covers, so nothing here is a guess.
+    applies_to = [{ all: true }];
+    scope = null;
   } else {
     const group = groupDeals.find((g) => normalTitle(g.title) === normalTitle(title));
     items_page = itemsPage(article.replace(footer, ''));
@@ -103,7 +114,7 @@ export function readCoupon(html, url, today, groupDeals = [], names = { brands: 
     }
   }
 
-  const start = body.match(/\bValid (\d{1,2})\/(\d{1,2})\/(\d\d(?:\d\d)?) (?:only|through)/i);
+  const start = body.match(/\bValid (\d{1,2})\/(\d{1,2})\/(\d\d(?:\d\d)?) (?:only|through|and)\b/i);
   const code = textOf(article).match(/\bCode (\d+)/)?.[1] ?? null;
   const usesCode = code !== null && !/^10+$/.test(code); // 100000000 means no code
   const members = /\bcategory-itc\b/.test(article) || /Inside Track Club members can/i.test(`${body} ${alt}`);
@@ -113,7 +124,7 @@ export function readCoupon(html, url, today, groupDeals = [], names = { brands: 
   else if (says(/online only/i)) channel = 'online';
   // Coupons with a code print "in-store only" and "limit 4" on the picture only.
   else if (usesCode) channel = null;
-  const terms = pick(body, /((?:Valid in-store|Valid online)[\s\S]*)/i);
+  const terms = pick(body, /\*\s*(Limit \d+\. Valid [\s\S]*)/i) ?? pick(body, /((?:Valid in-store|Valid online)[\s\S]*)/i);
 
   return {
     deal: {
@@ -129,13 +140,13 @@ export function readCoupon(html, url, today, groupDeals = [], names = { brands: 
       applies_to,
       excludes,
       limits: {
-        min_item_price: null, max_item_price: null, min_subtotal: null,
+        min_item_price: null, max_item_price: cap, min_subtotal: null,
         text: terms ?? (usesCode ? 'See coupon for limits.' : null),
       },
       source_url: url,
       checked_on: today,
       // Items nobody has confirmed stay a guess, which the label says.
-      confidence: ['listed', 'captured', 'approved'].includes(scope) ? 'verified' : 'guess',
+      confidence: scope === null || ['listed', 'captured', 'approved'].includes(scope) ? 'verified' : 'guess',
       needs_review,
       ...(scope && { scope }),
       ...(items_page && { items_page }),

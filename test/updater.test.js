@@ -236,6 +236,26 @@ test('a deal added by hand that lists only item numbers gives way only to its ow
   assert.deepEqual(await ids('40% Off All BAUER Batteries'), ['a', 'hand']);
   assert.deepEqual(await ids('Save 40% Off All Quinn Ratchets and Sockets'), ['a']);
 });
+test('a deal on all items up to a price covers the whole store below it', () => {
+  const read = (id) => readCoupon(page(id), urlOf(id), '2026-12-26').deal;
+  const coupon = read('184918-030');
+  assert.deepEqual(coupon.applies_to, [{ all: true }]);
+  assert.deepEqual([coupon.type, coupon.audience, coupon.code, coupon.channel], ['coupon', 'everyone', '94577072', 'in_store']);
+  assert.deepEqual([coupon.starts_on, coupon.ends_on, coupon.limits.max_item_price], ['2026-12-26', '2026-12-27', 10]);
+  assert.match(coupon.limits.text, /^Limit 5\. Valid in-store only .*Gift Cards/);
+  assert.equal(coupon.confidence, 'verified');
+  assert.equal(coupon.scope, undefined);
+  const members = read('184919-030');
+  assert.deepEqual([members.type, members.audience, members.code, members.limits.max_item_price], ['itc', 'itc_members', null, 20]);
+  // Anything less plain is still left for a person.
+  const vague = page('184918-030').replaceAll('All Items $10 and Under', 'Select Items $10 and Under');
+  assert.match(readCoupon(vague, urlOf('x'), '2026-12-26').problem, /chosen by hand/);
+});
+test('deals for everyone come before member deals', async () => {
+  const s = site([['184919-030', '1'], ['184918-030', '1']], { [urlOf('184919-030')]: page('184919-030'), [urlOf('184918-030')]: page('184918-030') });
+  const r = await run(s, [], {});
+  assert.deepEqual(r.file.deals.map((d) => d.id), ['184918-030', '184919-030']);
+});
 test('a refusal partway keeps what was read and asks for nothing more', async () => {
   const s = site([['184888-67488', '1'], ['a', '2'], ['b', '2']], { [urlOf('184888-67488')]: page('184888-67488') });
   const get = async (url) => {
