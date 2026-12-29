@@ -50,6 +50,7 @@ def badges(image):
 
 
 def ocr(image):
+    """"25%", "$20", or "20" when the small dollar sign was lost."""
     data = io.BytesIO()
     ImageOps.expand(image, 30, 255).save(data, "PNG")
     done = subprocess.run(
@@ -57,24 +58,31 @@ def ocr(image):
         input=data.getvalue(), capture_output=True, check=True)
     text = "".join(done.stdout.decode().split())
     percent = re.search(r"(?<!\d)([1-9]\d?)%OFF", text)
-    dollars = re.search(r"\$([1-9]\d{0,3})OFF", text)
+    dollars = re.search(r"(\$?)(?<!\d)([1-9]\d{0,3})OFF", text)
     if bool(percent) == bool(dollars):
         return None
-    return f"{percent[1]}%" if percent else f"${dollars[1]}"
+    return f"{percent[1]}%" if percent else "".join(dollars.groups())
+
+
+def read_badge(green, box):
+    left, top, right, bottom = box
+    # White letters on red: the green channel, inverted, gives dark on light.
+    badge = ImageOps.invert(green.crop((left + 2, top + 2, right - 2, bottom - 2)))
+    answers = {ocr(badge.resize((badge.width * n, badge.height * n), Image.LANCZOS)) for n in (5, 8)}
+    # One size often loses the dollar sign. The other must show it, with the same number.
+    answers -= {answer[1:] for answer in answers if answer and answer[0] == "$"}
+    answer = answers.pop() if len(answers) == 1 else None
+    return answer if answer and not answer.isdigit() else None
 
 
 def read(path):
     image = Image.open(path).convert("RGB")
     if image.size != SIZE:
         image = image.resize(SIZE, Image.LANCZOS)
-    boxes = badges(image)
-    if len(boxes) != 1:
-        return None
-    left, top, right, bottom = boxes[0]
-    # White letters on red: the green channel, inverted, gives dark on light.
-    badge = ImageOps.invert(image.split()[1].crop((left + 2, top + 2, right - 2, bottom - 2)))
-    answers = {ocr(badge.resize((badge.width * n, badge.height * n), Image.LANCZOS)) for n in (5, 8)}
-    return answers.pop() if len(answers) == 1 else None
+    # Red parts of the product can look like a badge, but say nothing.
+    green = image.split()[1]
+    answers = [answer for answer in (read_badge(green, box) for box in badges(image)) if answer]
+    return answers[0] if len(answers) == 1 else None
 
 
 def main(folder, output):
