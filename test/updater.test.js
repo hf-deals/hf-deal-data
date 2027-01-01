@@ -251,6 +251,23 @@ test('a deal on all items up to a price covers the whole store below it', () => 
   const vague = page('184918-030').replaceAll('All Items $10 and Under', 'Select Items $10 and Under');
   assert.match(readCoupon(vague, urlOf('x'), '2026-12-26').problem, /chosen by hand/);
 });
+test('a coupon for any single item covers the whole store', () => {
+  const { deal } = readCoupon(page('184994-001'), urlOf('184994-001'), '2027-01-01');
+  assert.deepEqual(deal.applies_to, [{ all: true }]);
+  assert.deepEqual([deal.type, deal.code, deal.channel, deal.discount.value], ['coupon', '84034545', 'in_store_and_online', 15]);
+  assert.deepEqual([deal.starts_on, deal.ends_on, deal.limits.max_item_price], ['2027-01-01', '2027-01-03', null]);
+  assert.match(deal.limits.text, /^Limit 1 usage per customer per day/i);
+  const narrower = page('184994-001').replaceAll('Any Single Item', 'Any Single Item Under $100');
+  assert.match(readCoupon(narrower, urlOf('x'), '2027-01-01').problem, /chosen by hand/);
+});
+test("another product's item numbers are left out", () => {
+  const { deal } = readCoupon(page('185037-56642'), urlOf('185037-56642'), '2027-01-01');
+  assert.deepEqual(deal.applies_to, [{ skus: ['56642'] }]);
+  assert.match(deal.needs_review[0], /71068, 71073, 71074/);
+  // Differently named versions of one product stay.
+  const { deal: two } = readCoupon(page('185037-56642').replaceAll('ICON 800 Lumen LED Rechargeable Magnetic Handheld Foldable Slim Bar Work Light', 'Low Floor Jacks'), urlOf('x'), '2027-01-01');
+  assert.equal(two.applies_to[0].skus.length, 4);
+});
 test('a refusal partway keeps what was read and asks for nothing more', async () => {
   const s = site([['184888-67488', '1'], ['a', '2'], ['b', '2']], { [urlOf('184888-67488')]: page('184888-67488') });
   const get = async (url) => {

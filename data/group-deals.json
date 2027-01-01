@@ -52,5 +52,26 @@
       "The coupon names no item numbers. This list was worked out from product names and descriptions.",
       "Included by hand on 2026-12-21, not confirmed by the store: 57446 (Swedish pattern pipe wrench, material not stated)."
     ]
+  },
+  {
+    "title": "Save 30% Off Painters Tape and Drop Cloths",
+    "applies_to": [
+      {
+        "categories": [
+          "painting/painting-supplies/drop-cloths-sheeting"
+        ]
+      },
+      {
+        "skus": [
+          "56151",
+          "63243",
+          "63244"
+        ]
+      }
+    ],
+    "scope": "inferred",
+    "needs_review": [
+      "The coupon names no item numbers. Its picture shows painter's tape, a canvas drop cloth and plastic sheeting, so the store's drop cloth and sheeting category counts, plus the tapes sold as painter's tape. General masking tape is left out."
+    ]
   }
 ]

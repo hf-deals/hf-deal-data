@@ -54,6 +54,19 @@ function priceCap(title) {
   return cap && Number(cap[1].replace(/,/g, ''));
 }
 
+// "15% Off Any Single Item" covers the whole store too, for one item at a time.
+const coversEverything = (title) => priceCap(title) !== null || /\boff any single item\W*$/i.test(title);
+
+// The store sometimes adds another product's item numbers: a floor jack's coupon
+// also named three work lights. Those tags share no word with the coupon's title.
+const wordsIn = (text) => new Set((text.toLowerCase().match(/[a-z]{3,}/g) ?? []).map((word) => word.replace(/s$/, '')));
+function strayItems(footer, title) {
+  const wanted = wordsIn(title);
+  const tags = [...footer.matchAll(/<a\b[^>]*\/sku\/(\d+)\/[^>]*>([\s\S]*?)<\/a>/g)]
+    .map(([, sku, name]) => ({ sku, fits: [...wordsIn(textOf(name).replace(/-\s*item \d+.*$/i, ''))].some((word) => wanted.has(word)) }));
+  return tags.some((tag) => tag.fits) ? tags.filter((tag) => !tag.fits).map((tag) => tag.sku) : [];
+}
+
 // The same file is on the coupon site itself, which robots.txt covers.
 function picturePath(article) {
   const image = pick(article, /<img[^>]*\bsrc="([^"]+)"[^>]*itemprop="image"/);
@@ -82,7 +95,7 @@ export function readCoupon(html, url, today, groupDeals = [], names = { brands: 
   // Tags name every item number, but on a group deal they are unrelated. So
   // they count only when the coupon's own words name an item.
   const named = itemNumbers(`${body} ${alt}`);
-  const cap = named.length ? null : priceCap(title);
+  const everything = !named.length && coversEverything(title);
   let applies_to;
   let needs_review = [];
   let excludes = [];
@@ -91,8 +104,11 @@ export function readCoupon(html, url, today, groupDeals = [], names = { brands: 
   let note = null;
   if (named.length) {
     const tagged = [...footer.matchAll(/\/sku\/(\d+)\//g)].map((m) => m[1]);
-    applies_to = [{ skus: [...new Set([...named, ...itemNumbers(textOf(footer)), ...tagged])] }];
-  } else if (cap) {
+    const inText = itemNumbers(body);
+    const stray = strayItems(footer, title).filter((sku) => !inText.includes(sku));
+    applies_to = [{ skus: [...new Set([...named, ...itemNumbers(textOf(footer)), ...tagged])].filter((sku) => !stray.includes(sku)) }];
+    if (stray.length) needs_review = [`Left out ${stray.join(', ')}: the coupon page lists them, but they are a different product.`];
+  } else if (everything) {
     // The coupon itself says what it covers, so nothing here is a guess.
     applies_to = [{ all: true }];
     scope = null;
@@ -122,9 +138,10 @@ export function readCoupon(html, url, today, groupDeals = [], names = { brands: 
   let channel = 'in_store_and_online';
   if (says(/in-store only|valid in-store while/i)) channel = 'in_store';
   else if (says(/online only/i)) channel = 'online';
+  else if (says(/valid in-store and online/i)) channel = 'in_store_and_online';
   // Coupons with a code print "in-store only" and "limit 4" on the picture only.
   else if (usesCode) channel = null;
-  const terms = pick(body, /\*\s*(Limit \d+\. Valid [\s\S]*)/i) ?? pick(body, /((?:Valid in-store|Valid online)[\s\S]*)/i);
+  const terms = pick(body, /\*\s*(Limit \d+\b[\s\S]* Valid [\s\S]*)/i) ?? pick(body, /((?:Valid in-store|Valid online)[\s\S]*)/i);
 
   return {
     deal: {
@@ -140,7 +157,7 @@ export function readCoupon(html, url, today, groupDeals = [], names = { brands: 
       applies_to,
       excludes,
       limits: {
-        min_item_price: null, max_item_price: cap, min_subtotal: null,
+        min_item_price: null, max_item_price: everything ? priceCap(title) : null, min_subtotal: null,
         text: terms ?? (usesCode ? 'See coupon for limits.' : null),
       },
       source_url: url,
